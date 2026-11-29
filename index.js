@@ -2,9 +2,11 @@ import express from "express";
 import cors from "cors";
 import { MongoClient, ObjectId } from "mongodb";
 import "dotenv/config";
+import Stripe from "stripe";
 
 const app = express();
 const port = process.env.PORT || 5000;
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
 const client = new MongoClient(
   `mongodb://${process.env.DB_USER}:${process.env.DB_PASSWORD}@ac-6bz1cgi-shard-00-00.sirnlfh.mongodb.net:27017,ac-6bz1cgi-shard-00-01.sirnlfh.mongodb.net:27017,ac-6bz1cgi-shard-00-02.sirnlfh.mongodb.net:27017/?ssl=true&replicaSet=atlas-jcpjqo-shard-0&authSource=admin`,
@@ -28,6 +30,7 @@ const database = connectedClient.db("hireloopdb");
 const users = database.collection("user");
 const jobs = database.collection("jobs");
 const applications = database.collection("applications");
+const payments = database.collection("payments");
 
 app.get("/", (req, res) => {
   res.send("Server Working");
@@ -38,6 +41,14 @@ app.get("/users", async (req, res) => {
   const result = await users.find({}).toArray();
   res.send(result);
 });
+
+app.get("/users/:id/premium", async (req, res) => {
+  const id = req.params.id;
+  const query = { _id: new ObjectId(id) };
+  const result = await users.findOne(query, { projection: { premium: 1 } });
+  res.send(result);
+});
+
 //New Jobs API
 app.post("/jobs", async (req, res) => {
   const job = req.body;
@@ -108,6 +119,7 @@ app.get("/applications", async (req, res) => {
   res.send(result);
 });
 
+//Applications Count
 app.get("/applications/count", async (req, res) => {
   const query = {};
   if (req.query.applicantId) {
@@ -117,9 +129,48 @@ app.get("/applications/count", async (req, res) => {
   res.send({ count: result });
 });
 
+//Payments Related API
+app.post("/payments/checkout-verify", async (req, res) => {
+  const { sessionId } = req.body;
+  const { status, payment_status, customer_email, metadata, payment_intent } =
+    await stripe.checkout.sessions.retrieve(sessionId);
+
+  if (status === "complete" && payment_status === "paid") {
+    const sessionQuery = { sessionId };
+
+    const exsisitingPayment = await payments.findOne(sessionQuery);
+    if (exsisitingPayment) {
+      return res.send({ success: false, message: "Payment Already verified" });
+    }
+    if (!sessionId) {
+      return res.send({ success: false, message: "Session ID Required" });
+    }
+    const payment = {
+      sessionId,
+      status,
+      payment_status,
+      customer_email,
+      userId: metadata.userId,
+      payment_date: new Date(),
+      payment_intent,
+    };
+
+    const result = await payments.insertOne(payment);
+
+    const query = { _id: new ObjectId(metadata.userId) };
+
+    const updatedDoc = {
+      $set: {
+        premium: true,
+      },
+    };
+    const updateResult = await users.updateOne(query, updatedDoc);
+    res.send({ success: true, result, updateResult });
+    return;
+  }
+  res.send({ success: false, message: "Payment verification Failed" });
+});
+
 app.listen(port, () => {
   console.log(`Server is running on ${port}`);
 });
-
-
-
