@@ -60,6 +60,7 @@ app.post("/jobs", async (req, res) => {
 app.get("/jobs", async (req, res) => {
   const query = {};
   let sort = { _id: -1 };
+  
 
   if (req.query) {
     if (req.query.jobType) {
