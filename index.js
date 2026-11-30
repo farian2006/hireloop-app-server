@@ -116,6 +116,13 @@ app.post("/applications", async (req, res) => {
 });
 app.get("/applications", async (req, res) => {
   const query = {};
+  if (req.query.applicantId) {
+    query.userId = req.query.applicantId;
+  }
+
+  if (req.query.jobId) {
+    query.jobId = req.query.jobId;
+  }
 
   const cursor = applications.find(query);
   const result = await cursor.toArray();
