@@ -57,14 +57,14 @@ app.post("/jobs", async (req, res) => {
 });
 
 //Jobs Data Find Api
+
 app.get("/jobs", async (req, res) => {
   const query = {};
-  let sort = { _id: -1 };
-  
 
+  console.log(req.query);
   if (req.query) {
     if (req.query.jobType) {
-      query.jobType = { $in: req.query.jobType.split(",") };
+      query.jobType = req.query.jobType;
     }
     if (req.query.remoteAllowed) {
       query.remoteAllowed = req.query.remoteAllowed === "true";
@@ -72,18 +72,20 @@ app.get("/jobs", async (req, res) => {
     if (req.query.jobCategory) {
       query.jobCategory = req.query.jobCategory;
     }
+    if (req.query.recruiterId && req.query.recruiterId !== "undefined") {
+      try {
+        const { ObjectId } = require("mongodb");
+        query.recruiter_id = new ObjectId(req.query.recruiterId);
+      } catch {
+        query.recruiter_id = req.query.recruiterId;
+      }
+    }
     if (req.query.search) {
       query.$or = [
         { jobTitle: { $regex: req.query.search, $options: "i" } },
         { jobCategory: { $regex: req.query.search, $options: "i" } },
         { companyName: { $regex: req.query.search, $options: "i" } },
       ];
-    }
-    if (req.query.sort === "salary_desc") {
-      sort = { maxSalary: -1 };
-    }
-    if (req.query.sort === "salary_asc") {
-      sort = { minSalary: 1 };
     }
   }
   const cursor = jobs.find(query);
